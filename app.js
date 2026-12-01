@@ -1,4 +1,70 @@
 const DB_KEY = 'presspilot.preview.v2';
+
+// ── Live API configuration ──────────────────────────────────────────────────
+const API_BASE = 'https://api.globalprhouse.com';
+const API_KEY  = '931f9283938e06bba931d4287ec6a0e9f7a5cb55fb21457c61197fd3d1ac7672';
+
+async function apiFetch(path) {
+  const res = await fetch(`${API_BASE}${path}`, {
+    headers: { 'X-API-Key': API_KEY }
+  });
+  if (!res.ok) throw new Error(`API ${res.status}: ${res.statusText}`);
+  return res.json();
+}
+
+async function loadArticlesFromAPI(limit = 50, offset = 0) {
+  const data = await apiFetch(`/v1/posts?limit=${limit}&offset=${offset}`);
+  return data; // { total, limit, offset, items: [{id, source, title, author, published, url, images, excerpt}] }
+}
+
+async function loadSourcesFromAPI() {
+  const data = await apiFetch('/v1/sources');
+  return data; // array of source names
+}
+
+// Convert an API article item to a local content object
+function articleToContent(item) {
+  const pubDate = item.published ? item.published.slice(0, 10) : todayISO();
+  return {
+    id:          `api-${item.id}`,
+    apiId:       item.id,
+    title:       item.title || '(no title)',
+    source:      item.source || 'Unknown source',
+    destination: '',
+    status:      'Review',
+    date:        pubDate,
+    url:         item.url || '',
+    author:      item.author || '',
+    excerpt:     item.excerpt || '',
+    image:       item.images && item.images[0] ? item.images[0].url : '',
+    fromApi:     true
+  };
+}
+
+// Pull latest articles from the live API and merge into db.content
+// (skips any article whose apiId is already present)
+async function syncFromAPI() {
+  try {
+    showToast('Fetching live articles…');
+    const existing = new Set(db.content.filter(c => c.apiId).map(c => c.apiId));
+    const data = await loadArticlesFromAPI(100, 0);
+    const fresh = data.items
+      .filter(item => !existing.has(item.id))
+      .map(articleToContent);
+    if (fresh.length) {
+      db.content = [...fresh, ...db.content];
+      log(`Fetched <b>${fresh.length}</b> new article${fresh.length === 1 ? '' : 's'} from live API.`, '↓');
+      save();
+      showToast(`${fresh.length} new article${fresh.length === 1 ? '' : 's'} loaded from API.`);
+    } else {
+      showToast('No new articles — already up to date.');
+    }
+  } catch (err) {
+    console.error('API sync failed:', err);
+    showToast('API fetch failed. Check console for details.');
+  }
+}
+// ───────────────────────────────────────────────────────────────────────────
 // Initial website inventory supplied by Global PR House. These are directory
 // entries only; no crawling or publishing connection is implied by listing a URL.
 const inventory = [
@@ -67,6 +133,7 @@ const sample = {
   content: [], activity: []
 };
 function todayISO(){return new Date().toISOString().slice(0,10)}
+function renderTodayLabel(){const el=document.getElementById('today-label');if(!el)return;const now=new Date();const label=now.toLocaleDateString('en-US',{weekday:'long',month:'long',day:'numeric',year:'numeric'}).toUpperCase();el.textContent=label;}
 function load(){try{const raw=localStorage.getItem(DB_KEY);const data=raw?JSON.parse(raw):structuredClone(sample);data.sites=(data.sites||[]).map(s=>{if(s.role!=='source')return s;const host=hostname(s.url);return{...s,rightsStatus:s.rightsStatus||(host==='dw.com'?'DW RSS access requires registration':host==='dpa.com'?'GNS access requires registration':'Review needed')}});return data}catch{return structuredClone(sample)}}
 let db=load(), siteFilter='all', contentFilter='all', toastTimer;
 function save(){localStorage.setItem(DB_KEY,JSON.stringify(db));render()}
@@ -81,7 +148,7 @@ function render(){const c=counts();$('#stat-sites').textContent=db.sites.length;
 }
 function renderSites(){const query=$('#site-search').value.toLowerCase();const list=db.sites.filter(s=>(siteFilter==='all'||s.role===siteFilter)&&(`${s.name} ${s.url} ${s.role} ${s.rightsStatus||''}`).toLowerCase().includes(query));$('#sites-body').innerHTML=list.map(s=>`<tr><td><div class="site-cell"><span class="site-favicon">${esc(s.name.slice(0,1).toUpperCase())}</span><span><b>${esc(s.name)}</b><small>${esc(hostname(s.url))}</small></span></div></td><td><span class="badge ${s.role}">${s.role==='source'?'Source':'Destination'}</span></td><td><span class="badge ${s.status==='Active'||s.status==='Connected'?'active':'review'}">● ${esc(s.status)}</span></td><td>${s.role==='source'?`<span class="badge ${s.rightsStatus==='Authorized'||s.rightsStatus==='Open license verified'?'active':'review'}">${esc(s.rightsStatus||'Permission review needed')}</span>`:'—'}</td><td>${s.role==='destination'?publishedTo(s.name,todayISO()):'—'}</td><td>${esc(s.checked||'Not checked')}</td><td><div class="cell-actions"><button class="tiny-action" data-edit-site="${s.id}">Edit</button><button class="tiny-action delete-action" data-delete-site="${s.id}" aria-label="Delete ${esc(s.name)}">Delete</button></div></td></tr>`).join('');$('#sites-empty').classList.toggle('show',db.sites.length===0);$('#sites-body').style.display=db.sites.length===0?'none':'';}
 function publishedTo(name,date){return db.content.filter(c=>c.destination===name&&c.status==='Published'&&c.date===date).length}
-function renderContent(){const q=$('#content-search').value.toLowerCase();const list=db.content.filter(c=>(contentFilter==='all'||c.status===contentFilter)&&(`${c.title} ${c.source} ${c.destination}`).toLowerCase().includes(q));$('#content-body').innerHTML=list.map(c=>`<tr><td><div class="story-cell"><span><b>${esc(c.title)}</b><small>${c.demo?'Preview item · ':''}${esc(c.source)}</small></span></div></td><td>${esc(c.source)}</td><td>${esc(c.destination||'—')}</td><td><span class="badge ${c.status.toLowerCase()}">${esc(c.status)}</span></td><td>${when(c.date)}</td><td><div class="cell-actions">${c.status==='Review'?`<button class="tiny-action" data-approve="${c.id}">Mark ready</button>`:''}${c.status==='Ready'?`<button class="tiny-action" data-publish="${c.id}">Publish</button>`:''}${c.status==='Failed'?`<button class="tiny-action" data-retry="${c.id}">Retry</button>`:''}${c.status==='Published'?'<span class="positive">✓</span>':''}</div></td></tr>`).join('');$('#content-empty').classList.toggle('show',db.content.length===0);$('#content-body').style.display=db.content.length===0?'none':'';}
+function renderContent(){const q=$('#content-search').value.toLowerCase();const list=db.content.filter(c=>(contentFilter==='all'||c.status===contentFilter)&&(`${c.title} ${c.source} ${c.destination}`).toLowerCase().includes(q));$('#content-body').innerHTML=list.map(c=>`<tr><td><div class="story-cell"><span><b>${c.url?`<a href="${esc(c.url)}" target="_blank" rel="noopener" style="color:inherit;text-decoration:none;">${esc(c.title)}</a>`:esc(c.title)}</b><small>${c.demo?'Preview item · ':''}${esc(c.source)}${c.fromApi?' · Live API':''}</small></span></div></td><td>${esc(c.source)}</td><td>${esc(c.destination||'—')}</td><td><span class="badge ${c.status.toLowerCase()}">${esc(c.status)}</span></td><td>${when(c.date)}</td><td><div class="cell-actions">${c.status==='Review'?`<button class="tiny-action" data-approve="${c.id}">Mark ready</button>`:''}${c.status==='Ready'?`<button class="tiny-action" data-publish="${c.id}">Publish</button>`:''}${c.status==='Failed'?`<button class="tiny-action" data-retry="${c.id}">Retry</button>`:''}${c.status==='Published'?'<span class="positive">✓</span>':''}</div></td></tr>`).join('');$('#content-empty').classList.toggle('show',db.content.length===0);$('#content-body').style.display=db.content.length===0?'none':'';}
 function renderPipeline(c){const total=db.content.length||1;const rows=[['Published',c.published,'#7187f2'],['Ready',c.ready,'#34ae80'],['Needs review',c.review,'#d9a13d'],['Failed',c.failed,'#da7d6b']];$('#pipeline').innerHTML=rows.map(([label,n])=>`<div class="pipe-row"><span>${label}</span><div class="pipe-track"><div class="pipe-fill" style="width:${Math.max(n?6:0,n/total*100)}%"></div></div><b>${n}</b></div>`).join('')+(!db.content.length?'<div class="empty-inline">No content in the pipeline yet.</div>':'');}
 function renderHealth(){const sites=db.sites.slice(0,4);$('#health-list').innerHTML=sites.map(s=>`<div class="health-row"><span class="site-favicon">${esc(s.name[0].toUpperCase())}</span><span class="health-main"><b>${esc(s.name)}</b><small>${s.role==='source'?'Source':'Destination'} · ${esc(hostname(s.url))}</small></span><span class="badge ${s.status==='Active'||s.status==='Connected'?'active':'review'}">● ${esc(s.status)}</span></div>`).join('')||'<div class="empty-inline">Add a website to see its health here.</div>'}
 function renderActivity(){const items=[...db.activity].reverse().slice(0,4);$('#activity-list').innerHTML=items.map(a=>`<div class="activity-row"><span class="activity-symbol">${a.icon||'↗'}</span><span class="activity-copy">${a.html}</span><span class="activity-time">${a.time}</span></div>`).join('')||'<div class="empty-inline">Your latest updates will appear here.</div>'}
@@ -91,11 +158,15 @@ function navigate(page){$$('.nav-item').forEach(b=>b.classList.toggle('active',b
 function openModal(site){$('#site-form').reset();$('#site-id').value=site?.id||'';$('#modal-title').textContent=site?'Edit website':'Add a website';$('#site-name').value=site?.name||'';$('#site-url').value=site?.url||'';$('#site-role').value=site?.role||'source';$('#site-method').value=site?.method||'Public pages (preview only)';$('#site-rights').value=site?.rightsStatus||'Review needed';$('#site-cms').value=site?.method||'WordPress';updateModalFields();$('#modal-backdrop').classList.add('open');setTimeout(()=>$('#site-name').focus(),50)}
 function closeModal(){$('#modal-backdrop').classList.remove('open')}
 function updateModalFields(){const role=$('#site-role').value;$('#method-label').classList.toggle('hidden',role!=='source');$('#rights-label').classList.toggle('hidden',role!=='source');$('#cms-label').classList.toggle('hidden',role!=='destination')}
-function checkSources(){const sources=db.sites.filter(s=>s.role==='source');if(!sources.length){navigate('websites');openModal();showToast('Add a source website to start checking.');return}const authorized=sources.filter(s=>['Authorized','Open license verified'].includes(s.rightsStatus));const blocked=sources.length-authorized.length;db.activity.push({html:`Source review: <b>${authorized.length} authorized</b>, ${blocked} waiting for rights confirmation. No live fetcher is connected.`,time:'Just now',icon:'⌕'});save();showToast(authorized.length?`${authorized.length} source${authorized.length===1?'':'s'} cleared for a future connector; live fetching is not connected.`:'No sources are cleared yet. Confirm a license or approved feed first.')}
+async function checkSources(){const sources=db.sites.filter(s=>s.role==='source');if(!sources.length){navigate('websites');openModal();showToast('Add a source website to start checking.');return}// Pull live articles from the API
+await syncFromAPI();
+const authorized=sources.filter(s=>['Authorized','Open license verified'].includes(s.rightsStatus));const blocked=sources.length-authorized.length;db.activity.push({html:`Source review: <b>${authorized.length} authorized</b>, ${blocked} waiting for rights confirmation.`,time:'Just now',icon:'⌕'});save();}
 function setStatus(id,status){const c=db.content.find(x=>x.id===id);if(!c)return;c.status=status;c.date=todayISO();if(status==='Published'){const dest=db.sites.find(s=>s.role==='destination');if(dest)c.destination=dest.name;log(`Published <b>${esc(c.title)}</b> to <b>${esc(c.destination)}</b> (preview).`,'↗')}else log(`Moved <b>${esc(c.title)}</b> to <b>${status}</b>.`,'✓');save();showToast(status==='Published'?'Marked as published in preview.':'Content updated.')}
-function initialize(){render();$$('.nav-item').forEach(b=>b.addEventListener('click',()=>navigate(b.dataset.page)));$$('[data-goto]').forEach(b=>b.addEventListener('click',()=>navigate(b.dataset.goto)));$('#add-site').onclick=()=>openModal();$('#add-site-top').onclick=()=>openModal();$('#quick-add').onclick=()=>openModal();$('#empty-add').onclick=()=>openModal();$('#close-modal').onclick=closeModal;$('#cancel-modal').onclick=closeModal;$('#modal-backdrop').addEventListener('click',e=>{if(e.target.id==='modal-backdrop')closeModal()});$('#site-role').addEventListener('change',updateModalFields);
+function initialize(){renderTodayLabel();render();$$('.nav-item').forEach(b=>b.addEventListener('click',()=>navigate(b.dataset.page)));$$('[data-goto]').forEach(b=>b.addEventListener('click',()=>navigate(b.dataset.goto)));$('#add-site').onclick=()=>openModal();$('#add-site-top').onclick=()=>openModal();$('#quick-add').onclick=()=>openModal();$('#empty-add').onclick=()=>openModal();$('#close-modal').onclick=closeModal;$('#cancel-modal').onclick=closeModal;$('#modal-backdrop').addEventListener('click',e=>{if(e.target.id==='modal-backdrop')closeModal()});$('#site-role').addEventListener('change',updateModalFields);
   $('#site-form').addEventListener('submit',e=>{e.preventDefault();const id=$('#site-id').value,role=$('#site-role').value;const site={id:id||`site-${Date.now()}`,name:$('#site-name').value.trim(),url:$('#site-url').value.trim(),role,method:role==='source'?$('#site-method').value:$('#site-cms').value,rightsStatus:role==='source'?$('#site-rights').value:undefined,status:role==='destination'?'Setup needed':'Review needed',checked:'Not checked',today:0};if(id){const old=db.sites.find(s=>s.id===id);if(old)Object.assign(site,{checked:old.checked,usedBy:old.usedBy});const idx=db.sites.findIndex(s=>s.id===id);if(idx>=0)db.sites[idx]=site}else db.sites.unshift(site);log(`${id?'Updated':'Added'} ${site.role} website <b>${esc(site.name)}</b>.`,'◎');save();closeModal();showToast(id?'Website updated.':'Website added to your workspace.');});
-  $$('.tab[data-filter]').forEach(b=>b.addEventListener('click',()=>{$$('.tab[data-filter]').forEach(x=>x.classList.remove('active'));b.classList.add('active');siteFilter=b.dataset.filter;renderSites()}));$$('.tab[data-content-filter]').forEach(b=>b.addEventListener('click',()=>{$$('.tab[data-content-filter]').forEach(x=>x.classList.remove('active'));b.classList.add('active');contentFilter=b.dataset.contentFilter;renderContent()}));$('#site-search').addEventListener('input',renderSites);$('#content-search').addEventListener('input',renderContent);$('#chart-range').addEventListener('change',renderChart);$('#scan-sources').addEventListener('click',checkSources);
+  $$('.tab[data-filter]').forEach(b=>b.addEventListener('click',()=>{$$('.tab[data-filter]').forEach(x=>x.classList.remove('active'));b.classList.add('active');siteFilter=b.dataset.filter;renderSites()}));$$('.tab[data-content-filter]').forEach(b=>b.addEventListener('click',()=>{$$('.tab[data-content-filter]').forEach(x=>x.classList.remove('active'));b.classList.add('active');contentFilter=b.dataset.contentFilter;renderContent()}));$('#site-search').addEventListener('input',renderSites);$('#content-search').addEventListener('input',renderContent);$('#chart-range').addEventListener('change',renderChart);$('#scan-sources').addEventListener('click',()=>checkSources());
+  // Auto-sync from live API on load (non-blocking)
+  syncFromAPI();
   document.addEventListener('click',e=>{const edit=e.target.closest('[data-edit-site]');if(edit){const s=db.sites.find(x=>x.id===edit.dataset.editSite);openModal(s);return}const del=e.target.closest('[data-delete-site]');if(del){const s=db.sites.find(x=>x.id===del.dataset.deleteSite);db.sites=db.sites.filter(x=>x.id!==del.dataset.deleteSite);if(s)db.content.forEach(c=>{if(c.source===s.name&&s.role==='source')c.source='Removed source';if(c.destination===s.name&&s.role==='destination')c.destination='No destination'});log(`Removed website <b>${esc(s?.name||'')}</b>.`,'−');save();showToast('Website removed.');return}const approve=e.target.closest('[data-approve]');if(approve){setStatus(approve.dataset.approve,'Ready');return}const publish=e.target.closest('[data-publish]');if(publish){if(!db.sites.some(s=>s.role==='destination')){showToast('Add a destination website before publishing.');navigate('websites');return}setStatus(publish.dataset.publish,'Published');return}const retry=e.target.closest('[data-retry]');if(retry){setStatus(retry.dataset.retry,'Ready');return}});
 }
 initialize();
