@@ -2,12 +2,31 @@ const DB_KEY = 'presspilot.preview.v2';
 
 // ── Live API configuration ──────────────────────────────────────────────────
 const API_BASE = 'https://api.globalprhouse.com';
-const API_KEY  = '931f9283938e06bba931d4287ec6a0e9f7a5cb55fb21457c61197fd3d1ac7672';
+// The API key is NOT stored in this file. It is asked for once and kept only
+// in this browser (localStorage). A wrong or old key is cleared and asked again.
+const API_KEY_STORE = 'gph.apiKey';
 
-async function apiFetch(path) {
+function getApiKey(forceAsk = false) {
+  let key = '';
+  try { key = localStorage.getItem(API_KEY_STORE) || ''; } catch (e) {}
+  if (!key || forceAsk) {
+    key = (window.prompt('Enter the Global PR House API key (saved only in this browser):') || '').trim();
+    if (key) { try { localStorage.setItem(API_KEY_STORE, key); } catch (e) {} }
+  }
+  return key;
+}
+
+async function apiFetch(path, retried = false) {
+  const key = getApiKey();
+  if (!key) throw new Error('API key required');
   const res = await fetch(`${API_BASE}${path}`, {
-    headers: { 'X-API-Key': API_KEY }
+    headers: { 'X-API-Key': key }
   });
+  if ((res.status === 401 || res.status === 403) && !retried) {
+    try { localStorage.removeItem(API_KEY_STORE); } catch (e) {}
+    getApiKey(true);
+    return apiFetch(path, true);
+  }
   if (!res.ok) throw new Error(`API ${res.status}: ${res.statusText}`);
   return res.json();
 }
