@@ -2,33 +2,10 @@ const DB_KEY = 'presspilot.preview.v2';
 
 // ── Live API configuration ──────────────────────────────────────────────────
 const API_BASE = 'https://api.globalprhouse.com';
-// The API key is NOT stored in this file. It is asked for once and kept only
-// in this browser (localStorage). A wrong or old key is cleared and asked again.
-const API_KEY_STORE = 'gph.apiKey';
-
-function getApiKey(forceAsk = false) {
-  let key = '';
-  try { key = localStorage.getItem(API_KEY_STORE) || ''; } catch (e) {}
-  if (!key || forceAsk) {
-    key = (window.prompt('Enter the Global PR House API key (saved only in this browser):') || '').trim();
-    if (key) { try { localStorage.setItem(API_KEY_STORE, key); } catch (e) {} }
-  }
-  return key;
-}
-
-async function apiFetch(path, retried = false) {
-  const key = getApiKey();
-  if (!key) throw new Error('API key required');
-  const res = await fetch(`${API_BASE}${path}`, {
-    headers: { 'X-API-Key': key }
-  });
-  if ((res.status === 401 || res.status === 403) && !retried) {
-    try { localStorage.removeItem(API_KEY_STORE); } catch (e) {}
-    getApiKey(true);
-    return apiFetch(path, true);
-  }
-  if (!res.ok) throw new Error(`API ${res.status}: ${res.statusText}`);
-  return res.json();
+// Access is via the CMS login (see auth.js). Every request carries the
+// session token; no API key is stored in this file or in the browser.
+async function apiFetch(path) {
+  return window.GPHAuth.request(path);
 }
 
 async function loadArticlesFromAPI(limit = 50, offset = 0) {
@@ -173,7 +150,7 @@ function renderHealth(){const sites=db.sites.slice(0,4);$('#health-list').innerH
 function renderActivity(){const items=[...db.activity].reverse().slice(0,4);$('#activity-list').innerHTML=items.map(a=>`<div class="activity-row"><span class="activity-symbol">${a.icon||'↗'}</span><span class="activity-copy">${a.html}</span><span class="activity-time">${a.time}</span></div>`).join('')||'<div class="empty-inline">Your latest updates will appear here.</div>'}
 function log(html,icon='↗'){db.activity.push({html,time:'Just now',icon})}
 function renderChart(){const days=Number($('#chart-range').value||7), data=[];for(let i=days-1;i>=0;i--){const d=new Date();d.setDate(d.getDate()-i);const iso=d.toISOString().slice(0,10);data.push({iso,label:i===0?'Today':d.toLocaleDateString('en',{weekday:'short'}),n:db.content.filter(c=>c.status==='Published'&&c.date===iso).length})}$('#chart').innerHTML=data.map(x=>`<div class="chart-column"><div class="bar ${x.iso===todayISO()?'today':''}" style="height:${Math.max(3,Math.min(100,x.n/8*100))}%" title="${x.n} published"></div><span class="day-label">${x.label}</span></div>`).join('');const total=data.reduce((s,x)=>s+x.n,0);$('#chart-total').textContent=total;}
-function navigate(page){$$('.nav-item').forEach(b=>b.classList.toggle('active',b.dataset.page===page));$$('.page').forEach(p=>p.classList.toggle('active-page',p.id===`page-${page}`));$('#crumb').textContent={overview:'Overview',websites:'Websites',content:'Content'}[page];window.scrollTo(0,0)}
+function navigate(page){$$('.nav-item').forEach(b=>b.classList.toggle('active',b.dataset.page===page));$$('.page').forEach(p=>p.classList.toggle('active-page',p.id===`page-${page}`));$('#crumb').textContent={overview:'Overview',websites:'Websites',content:'Content',users:'Users'}[page];window.scrollTo(0,0)}
 function openModal(site){$('#site-form').reset();$('#site-id').value=site?.id||'';$('#modal-title').textContent=site?'Edit website':'Add a website';$('#site-name').value=site?.name||'';$('#site-url').value=site?.url||'';$('#site-role').value=site?.role||'source';$('#site-method').value=site?.method||'Public pages (preview only)';$('#site-rights').value=site?.rightsStatus||'Review needed';$('#site-cms').value=site?.method||'WordPress';updateModalFields();$('#modal-backdrop').classList.add('open');setTimeout(()=>$('#site-name').focus(),50)}
 function closeModal(){$('#modal-backdrop').classList.remove('open')}
 function updateModalFields(){const role=$('#site-role').value;$('#method-label').classList.toggle('hidden',role!=='source');$('#rights-label').classList.toggle('hidden',role!=='source');$('#cms-label').classList.toggle('hidden',role!=='destination')}
@@ -188,4 +165,6 @@ function initialize(){renderTodayLabel();render();$$('.nav-item').forEach(b=>b.a
   syncFromAPI();
   document.addEventListener('click',e=>{const edit=e.target.closest('[data-edit-site]');if(edit){const s=db.sites.find(x=>x.id===edit.dataset.editSite);openModal(s);return}const del=e.target.closest('[data-delete-site]');if(del){const s=db.sites.find(x=>x.id===del.dataset.deleteSite);db.sites=db.sites.filter(x=>x.id!==del.dataset.deleteSite);if(s)db.content.forEach(c=>{if(c.source===s.name&&s.role==='source')c.source='Removed source';if(c.destination===s.name&&s.role==='destination')c.destination='No destination'});log(`Removed website <b>${esc(s?.name||'')}</b>.`,'−');save();showToast('Website removed.');return}const approve=e.target.closest('[data-approve]');if(approve){setStatus(approve.dataset.approve,'Ready');return}const publish=e.target.closest('[data-publish]');if(publish){if(!db.sites.some(s=>s.role==='destination')){showToast('Add a destination website before publishing.');navigate('websites');return}setStatus(publish.dataset.publish,'Published');return}const retry=e.target.closest('[data-retry]');if(retry){setStatus(retry.dataset.retry,'Ready');return}});
 }
-initialize();
+// initialize() is started by auth.js after a successful login.
+let appStarted=false;
+function startApp(){if(appStarted)return;appStarted=true;initialize();}
