@@ -153,6 +153,7 @@
       <td>${escH(fmtTime(u.last_login))}</td>
       <td><div class="cell-actions">
         <button class="tiny-action" data-user-edit="${u.id}">Edit</button>
+        ${u.role === 'editor' ? `<button class="tiny-action" data-user-sites="${u.id}" data-user-name="${escH(u.name || u.username)}">Sites</button>` : ''}
         ${u.id === me.id ? '' : `<button class="tiny-action" data-user-toggle="${u.id}">${u.active ? 'Disable' : 'Enable'}</button>
         <button class="tiny-action delete-action" data-user-delete="${u.id}">Delete</button>`}
       </div></td></tr>`).join('');
@@ -243,6 +244,6 @@
     catch (err) { if (err.status !== 401) showLogin(err.message); }
   }
 
-  window.GPHAuth = { request };
+  window.GPHAuth = { request, call };
   window.addEventListener('DOMContentLoaded', boot);
 })();
