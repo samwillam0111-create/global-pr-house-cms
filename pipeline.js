@@ -24,7 +24,7 @@
     const runs = meta.runs.filter(r => r.error).slice(0, 4).map(r => `${esc(r.source)}: ${esc(r.error)}`).join(' · ');
     $('#pl-info').innerHTML = `<b>${(o.network || 0).toLocaleString()}</b> from our sites · <b>${(o.rss || 0).toLocaleString()}</b> RSS · <b>${(o.scraper || 0).toLocaleString()}</b> scraper`
       + ` · AI rewrite: ${meta.ai_ready ? '<span class="positive">ready</span>' : '<span class="warn">not set up</span>'}`
-      + ` · WordPress publishing: <b>${meta.wp_ready.length}</b> of ${meta.sites.length} sites connected`
+      + ' · Publishing: each site picks up approved stories itself (every 10 minutes)'
       + (runs ? `<br><small>Import problems: ${runs}</small>` : '');
     $('#pl-bulk').classList.toggle('hidden', !meta.me.master);
     $('#nav-pipeline-count').textContent = Object.values(meta.status_counts).reduce((a, b) => a + b, 0).toLocaleString();
@@ -58,8 +58,8 @@
     const from = total ? page * LIMIT + 1 : 0;
     $('#pl-page').textContent = `${from.toLocaleString()}–${Math.min(total, (page + 1) * LIMIT).toLocaleString()} of ${total.toLocaleString()}`;
     $('#pl-prev').disabled = page === 0; $('#pl-next').disabled = (page + 1) * LIMIT >= total;
-    $('#pl-bulk-btn').disabled = status !== 'approved';
-    $('#pl-bulk-btn').textContent = `Publish selected (${picked.size})`;
+    $('#pl-bulk-btn').disabled = status !== 'rewritten';
+    $('#pl-bulk-btn').textContent = `Approve selected (${picked.size})`;
   }
 
   // ── Editor modal ──
@@ -87,8 +87,7 @@
         <button type="button" class="button secondary" data-pl-act="reject">Reject</button>
         <button type="button" class="button secondary" data-pl-act="select">Save &amp; select</button>
         <button type="button" class="button secondary" data-pl-act="rewrite">✦ AI rewrite</button>
-        <button type="button" class="button secondary" data-pl-act="approve">Approve</button>
-        <button type="button" class="button primary" data-pl-act="publish">Publish</button>
+        <button type="button" class="button primary" data-pl-act="approve">Approve</button>
       </div>`;
     $('#pl-backdrop').classList.add('open');
   }
@@ -109,27 +108,24 @@
         await call(`/v1/content/items/${current.id}/rewrite`, { method: 'POST' });
         toast('AI rewrite ready — read it before approving.'); await open(current.id); await refresh(); return;
       }
-      else if (kind === 'approve') { await call(`/v1/content/items/${current.id}`, { method: 'PATCH', body: { ...body, status: 'approved' } }); toast('Approved.'); }
-      else if (kind === 'publish') {
-        await call(`/v1/content/items/${current.id}`, { method: 'PATCH', body: { ...body, status: 'approved' } });
-        const r = await call(`/v1/content/items/${current.id}/publish`, { method: 'POST' });
-        if (!r.ok) throw new Error(r.error);
-        toast('Published.');
-      }
+      else if (kind === 'approve') { await call(`/v1/content/items/${current.id}`, { method: 'PATCH', body: { ...body, status: 'approved' } }); toast('Approved. The site will publish it within about 10 minutes.'); }
       closeModal(); await refresh();
     } catch (e) { $('#pl-err').textContent = e.message; }
     finally { btn.disabled = false; btn.textContent = label; }
   }
 
-  async function bulkPublish() {
-    if (!picked.size) { toast('Select approved items first.'); return; }
+  async function bulkApprove() {
+    if (!picked.size) { toast('Select rewritten stories first.'); return; }
     const btn = $('#pl-bulk-btn'); btn.disabled = true;
+    let ok = 0; const fails = [];
     try {
-      const r = await call('/v1/content/bulk-publish', { method: 'POST', body: { ids: [...picked] } });
-      const fails = r.results.filter(x => !x.ok);
-      toast(`Published ${r.published}.` + (fails.length ? ` ${fails.length} held back: ${fails[0].error}` : ''));
+      for (const id of [...picked]) {
+        try { await call(`/v1/content/items/${id}`, { method: 'PATCH', body: { status: 'approved' } }); ok++; }
+        catch (e) { fails.push(e.message); }
+      }
+      toast(`Approved ${ok}. Sites publish them within about 10 minutes.` + (fails.length ? ` ${fails.length} held back: ${fails[0]}` : ''));
       await refresh();
-    } catch (e) { toast(e.message); } finally { btn.disabled = false; }
+    } finally { btn.disabled = false; }
   }
 
   // ── Editor ↔ site assignment (Users page, super admin) ──
@@ -158,7 +154,7 @@
     $('#pl-prev').onclick = () => { page--; loadItems(); }; $('#pl-next').onclick = () => { page++; loadItems(); };
     $('#pl-refresh').onclick = refresh;
     $('#pl-all').onchange = e => { items.forEach(i => e.target.checked ? picked.add(i.id) : picked.delete(i.id)); render(); };
-    $('#pl-bulk-btn').onclick = bulkPublish;
+    $('#pl-bulk-btn').onclick = bulkApprove;
     $('#pl-body').addEventListener('change', e => { const c = e.target.closest('[data-pl-pick]'); if (!c) return; const id = +c.dataset.plPick; c.checked ? picked.add(id) : picked.delete(id); render(); });
     $('#pl-body').addEventListener('click', e => { const b = e.target.closest('[data-pl-open]'); if (b) { $('#pl-modal-title').textContent = 'Story'; open(+b.dataset.plOpen); } });
     $('#pl-modal-body').addEventListener('click', e => { const b = e.target.closest('[data-pl-act]'); if (b) act(b.dataset.plAct, b); });
