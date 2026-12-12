@@ -8,10 +8,11 @@ Open `index.html` in a modern browser. The demo data and any websites you add ar
 
 ## What you can try
 
-- Overview: website totals, active content, today's published items, pipeline status, activity chart, and website health.
-- Websites: add, edit, filter, search, and remove source or destination websites.
-- Content: filter the queue, mark an item ready, publish it in preview, and retry failed items.
-- Check sources: reports which sources have rights confirmation; it does not contact any source.
+- Overview: live counts — posts on our sites, posts published today, sites not answering, and the Pipeline status counts.
+- Websites → Post counts (LIVE): total and today's posts for each of our sites (read from each site's WordPress REST API by the server), and items held / collected today per source. Refreshes every minute.
+- Content: the scraper archive (every article the scraper collected), paged 50 at a time with search, source and date filters. Read-only.
+- Pipeline: import → select → AI rewrite → approve → publish.
+- Websites (All / Sources / Destinations): a directory kept in this browser; it does not connect to the sites.
 
 ## Preview limitations
 
