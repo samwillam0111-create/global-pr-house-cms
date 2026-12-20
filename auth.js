@@ -5,7 +5,7 @@
   const API = 'https://api.globalprhouse.com';
   const TOKEN_STORE = 'gph.session';
   const USER_STORE = 'gph.user';
-  const ROLE_LABEL = { super_admin: 'Super admin', admin: 'Admin', editor: 'Editor' };
+  const ROLE_LABEL = { super_admin: 'Super admin', admin: 'Admin', editor: 'Editor', seo: 'SEO' };
   const q = s => document.querySelector(s);
   const escH = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
@@ -66,6 +66,12 @@
     q('#top-avatar').textContent = initials;
     q('#greet-name').textContent = name.split(/\s+/)[0];
     q('#nav-users').classList.toggle('hidden', me.role !== 'super_admin');
+    q('#nav-seo').classList.toggle('hidden', !['super_admin', 'admin', 'seo'].includes(me.role));
+    // SEO users see only the SEO page
+    if (me.role === 'seo') {
+      document.querySelectorAll('.nav-item[data-page]').forEach(b => b.classList.toggle('hidden', b.dataset.page !== 'seo'));
+      document.querySelectorAll('.help-card, #add-site-top').forEach(el => el.classList.add('hidden'));
+    }
     if (typeof startApp === 'function') startApp();
   }
 
@@ -148,7 +154,7 @@
   function renderUsers() {
     q('#users-body').innerHTML = users.map(u => `<tr>
       <td><div class="site-cell"><span class="site-favicon">${escH((u.name || u.username)[0].toUpperCase())}</span><span><b>${escH(u.name || u.username)}</b><small>${escH(u.username)}${u.id === me.id ? ' · you' : ''}</small></span></div></td>
-      <td><span class="badge ${u.role === 'super_admin' ? 'destination' : 'source'}">${escH(ROLE_LABEL[u.role] || u.role)}</span></td>
+      <td><span class="badge ${u.role === 'super_admin' ? 'destination' : u.role === 'seo' ? 'ready' : 'source'}">${escH(ROLE_LABEL[u.role] || u.role)}</span></td>
       <td><span class="badge ${u.active ? 'active' : 'disabled'}">● ${u.active ? 'Active' : 'Disabled'}</span></td>
       <td>${escH(fmtTime(u.last_login))}</td>
       <td><div class="cell-actions">
@@ -245,5 +251,6 @@
   }
 
   window.GPHAuth = { request, call };
+  window.GPHAuthUser = () => me || {};
   window.addEventListener('DOMContentLoaded', boot);
 })();
