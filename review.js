@@ -8,6 +8,9 @@
   const n = v => Number(v || 0).toLocaleString('en-IN');
   let items = [], total = 0, cur = 0, picked = new Set(), site = '', speaking = false, busy = false, loaded = false;
   const USD_INR = 88;
+  // Rule: a story with no image is never approved or published.
+  const hasImage = it => !!(it && (it.rw_image_url || it.image_url || (Array.isArray(it.images) && it.images.length)));
+  const NO_IMG_MSG = 'No image: stories without an image cannot be approved or published.';
 
   function toast(m) { const el = $('#toast'); el.textContent = m; el.classList.add('show'); clearTimeout(toast.t); toast.t = setTimeout(() => el.classList.remove('show'), 2600); }
 
@@ -88,7 +91,7 @@
   function paintList() {
     $('#rv-list').innerHTML = items.map((it, i) => `<div class="rv-row ${i === cur ? 'active' : ''}" data-rv-i="${i}">
       <input type="checkbox" data-rv-pick="${it.id}" ${picked.has(it.id) ? 'checked' : ''} aria-label="Select">
-      <span><b>${esc(it.rw_title)}</b><small>${esc(it.target_site)} · ${esc(it.target_category || 'auto section')}</small></span></div>`).join('')
+      <span><b>${esc(it.rw_title)}</b><small>${hasImage(it) ? '' : '<span class="badge failed">No image</span> '}${esc(it.target_site)} · ${esc(it.target_category || 'auto section')}</small></span></div>`).join('')
       || '<div class="empty-inline">Nothing is waiting. New stories arrive every 30 minutes.</div>';
     $('#rv-count').textContent = `${n(items.length)} of ${n(total)} shown`;
     $('#rv-bulk').disabled = !picked.size;
@@ -102,12 +105,12 @@
     const sim = it.rw_similarity != null ? Math.round(it.rw_similarity * 100) : null;
     $('#rv-reader').innerHTML = `
       <div class="rv-meta"><span class="badge destination">${esc(it.site_name)} · ${esc(it.target_site)}</span><span class="badge source">${esc(it.target_category || 'section chosen by the site')}</span>${it.license === 'open' ? '<span class="badge active">Full article (open licence)</span>' : '<span class="badge review">Short brief + source link</span>'}</div>
-      ${it.rw_image_url ? `<figure class="rv-figure"><img src="${esc(it.rw_image_url)}" alt="" loading="lazy" referrerpolicy="no-referrer"><figcaption>${esc(it.rw_image_credit || '')}</figcaption></figure>` : '<div class="rv-noimg">No free-licence picture found yet — the site will publish without one.</div>'}
+      ${it.rw_image_url ? `<figure class="rv-figure"><img src="${esc(it.rw_image_url)}" alt="" loading="lazy" referrerpolicy="no-referrer"><figcaption>${esc(it.rw_image_credit || '')}</figcaption></figure>` : `<div class="rv-noimg rv-noimg-block">${NO_IMG_MSG} Reject it, or wait until a free-licence picture is found.</div>`}
       <h2 class="rv-title">${esc(it.rw_title)}</h2>
       <div class="rv-body">${cleanHTML(it.rw_body)}</div>
       <div class="rv-actions">
         <button class="button secondary" id="rv-play"></button>
-        <button class="button primary" data-rv-act="approve">✓ Approve <kbd>A</kbd></button>
+        <button class="button primary" data-rv-act="approve" ${hasImage(it) ? '' : 'disabled title="Needs an image"'}>✓ Approve <kbd>A</kbd></button>
         <button class="button secondary rv-reject" data-rv-act="reject">✕ Reject <kbd>R</kbd></button>
         <button class="button secondary" data-rv-act="next">Next <kbd>N</kbd></button>
       </div>
@@ -121,6 +124,13 @@
 
   async function decide(ids, action) {
     if (busy || !ids.length) return;
+    let skipped = 0;
+    if (action === 'approve') {
+      const ok = ids.filter(id => hasImage(items.find(x => x.id === id)));
+      skipped = ids.length - ok.length;
+      ids = ok;
+      if (!ids.length) { toast(NO_IMG_MSG); return; }
+    }
     busy = true;
     try {
       const r = await call('/v1/content/review/decide', { method: 'POST', body: { ids, action } });
@@ -132,7 +142,7 @@
       const keep = items.findIndex(x => x.id === wasId);
       cur = keep >= 0 ? keep : Math.min(cur, items.length - 1);
       if (r.errors.length) toast(`${r.errors.length} not changed: ${r.errors[0].error}`);
-      else toast(action === 'approve' ? `Approved ${r.done.length} — the site will publish it within 10 minutes.` : `Rejected ${r.done.length}.`);
+      else toast(action === 'approve' ? `Approved ${r.done.length} — the site will publish it within 10 minutes.` + (skipped ? ` ${skipped} skipped (no image).` : '') : `Rejected ${r.done.length}.`);
       paintList(); paintReader();
       if (items.length < 15 && total > items.length) load(false);
       if (ids.length === 1 && $('#rv-autoplay').checked && items[cur]) speak();

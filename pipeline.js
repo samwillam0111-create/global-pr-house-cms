@@ -9,6 +9,13 @@
   const ORIGIN = { network: 'Our sites', rss: 'RSS', scraper: 'Scraper' };
   let meta = null, status = 'imported', page = 0, items = [], total = 0, picked = new Set(), current = null;
   const LIMIT = 50;
+  // Rule: a story with no image is never approved or published.
+  // Only judged when the API sent image fields for the item; the server enforces it for real.
+  const IMG_KEYS = ['rw_image_url', 'image_url', 'images'];
+  const imageKnown = it => !!it && IMG_KEYS.some(k => k in it);
+  const hasImage = it => !!(it && (it.rw_image_url || it.image_url || (Array.isArray(it.images) && it.images.length)));
+  const noImage = it => imageKnown(it) && !hasImage(it);
+  const NO_IMG_MSG = 'No image: stories without an image cannot be approved or published.';
 
   function toast(m) { const el = $('#toast'); el.textContent = m; el.classList.add('show'); clearTimeout(toast.t); toast.t = setTimeout(() => el.classList.remove('show'), 3200); }
   function day(iso) { return iso ? new Date(iso).toLocaleDateString('en', { day: 'numeric', month: 'short', year: 'numeric' }) : '—'; }
@@ -50,7 +57,7 @@
         <td><input type="checkbox" data-pl-pick="${it.id}" ${picked.has(it.id) ? 'checked' : ''}></td>
         <td><div class="story-cell"><span><b><a href="${esc(it.source_url)}" target="_blank" rel="noopener" class="pl-link">${esc(it.rw_title || it.title)}</a></b>
           <small>${esc(ORIGIN[it.origin] || it.origin)} · ${esc(it.source_name)} · ${day(it.published)}${it.story_size > 1 ? ` · <b>${it.story_size} sources</b>` : ''}</small></span></div></td>
-        <td><span class="badge ${lc}">${ll}</span>${it.flag === 'spam' ? ' <span class="badge failed">Spam</span>' : ''}</td>
+        <td><span class="badge ${lc}">${ll}</span>${it.flag === 'spam' ? ' <span class="badge failed">Spam</span>' : ''}${noImage(it) ? ' <span class="badge failed">No image</span>' : ''}</td>
         <td>${esc(it.country || '—')}<small class="pl-sub">${esc(it.category || '')}</small></td>
         <td>${esc(site(it.target_site))}${it.published_url ? `<small class="pl-sub"><a href="${esc(it.published_url)}" target="_blank" rel="noopener">View live ↗</a></small>` : ''}</td>
         <td><button class="tiny-action" data-pl-open="${it.id}">Open</button></td></tr>`;
@@ -81,13 +88,15 @@
       </div>
       <label>Rewritten title<input id="pl-rwt" value="${esc(c.rw_title || '')}"></label>
       <label>Rewritten article (HTML)<textarea id="pl-rwb" rows="10">${esc(c.rw_body || '')}</textarea></label>
+      ${(c.rw_image_url || c.image_url) ? `<figure class="rv-figure"><img src="${esc(c.rw_image_url || c.image_url)}" alt="" loading="lazy" referrerpolicy="no-referrer"><figcaption>${esc(c.rw_image_credit || '')}</figcaption></figure>` : ''}
+      ${noImage(c) ? `<div class="rv-noimg rv-noimg-block">${NO_IMG_MSG}</div>` : ''}
       ${c.rw_similarity != null ? `<small class="pl-sub">Overlap with the original: ${Math.round(c.rw_similarity * 100)}% (must be under 25% to approve)</small>` : ''}
       <div class="login-error" id="pl-err"></div>
       <div class="modal-actions pl-actions">
         <button type="button" class="button secondary" data-pl-act="reject">Reject</button>
         <button type="button" class="button secondary" data-pl-act="select">Save &amp; select</button>
         <button type="button" class="button secondary" data-pl-act="rewrite">✦ AI rewrite</button>
-        <button type="button" class="button primary" data-pl-act="approve">Approve</button>
+        <button type="button" class="button primary" data-pl-act="approve" ${noImage(c) ? 'disabled title="Needs an image"' : ''}>Approve</button>
       </div>`;
     $('#pl-backdrop').classList.add('open');
   }
@@ -108,6 +117,7 @@
         await call(`/v1/content/items/${current.id}/rewrite`, { method: 'POST' });
         toast('AI rewrite ready — read it before approving.'); await open(current.id); await refresh(); return;
       }
+      else if (kind === 'approve' && noImage(current)) { throw new Error(NO_IMG_MSG); }
       else if (kind === 'approve') { await call(`/v1/content/items/${current.id}`, { method: 'PATCH', body: { ...body, status: 'approved' } }); toast('Approved. The site will publish it within about 10 minutes.'); }
       closeModal(); await refresh();
     } catch (e) { $('#pl-err').textContent = e.message; }
@@ -118,12 +128,14 @@
     if (!picked.size) { toast('Select rewritten stories first.'); return; }
     const btn = $('#pl-bulk-btn'); btn.disabled = true;
     let ok = 0; const fails = [];
+    const ids = [...picked].filter(id => !noImage(items.find(x => x.id === id)));
+    const skipped = picked.size - ids.length;
     try {
-      for (const id of [...picked]) {
+      for (const id of ids) {
         try { await call(`/v1/content/items/${id}`, { method: 'PATCH', body: { status: 'approved' } }); ok++; }
         catch (e) { fails.push(e.message); }
       }
-      toast(`Approved ${ok}. Sites publish them within about 10 minutes.` + (fails.length ? ` ${fails.length} held back: ${fails[0]}` : ''));
+      toast(`Approved ${ok}. Sites publish them within about 10 minutes.` + (skipped ? ` ${skipped} skipped (no image).` : '') + (fails.length ? ` ${fails.length} held back: ${fails[0]}` : ''));
       await refresh();
     } finally { btn.disabled = false; }
   }
