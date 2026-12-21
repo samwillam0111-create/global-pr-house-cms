@@ -4,7 +4,7 @@
   const $ = s => document.querySelector(s);
   const call = (p, o) => window.GPHAuth.call(p, o);
   const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-  const STATUS = [['imported', '① Imported'], ['selected', '② Selected'], ['rewritten', '③ Rewritten'], ['approved', '④ Approved'], ['published', '⑤ Published'], ['held_no_image', 'Held: no image'], ['rejected', 'Rejected']];
+  const STATUS = [['imported', '① Imported'], ['selected', '② Selected'], ['rewritten', '③ Rewritten'], ['approved', '④ Approved'], ['published', '⑤ Published'], ['rejected', 'Rejected']];
   const LIC = { own: ['Own', 'active'], open: ['Open licence', 'active'], signal: ['Signal only', 'review'] };
   const ORIGIN = { network: 'Our sites', rss: 'RSS', scraper: 'Scraper' };
   let meta = null, status = 'imported', page = 0, items = [], total = 0, picked = new Set(), current = null;

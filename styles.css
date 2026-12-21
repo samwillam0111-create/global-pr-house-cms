@@ -147,3 +147,4 @@ kbd{display:inline-block;border:1px solid #d7dbe1;border-bottom-width:2px;border
 @media(max-width:1000px){.seo-grid,.seo-grid.even,.seo-fix-grid{grid-template-columns:1fr}}
 .rv-noimg-block{color:#b4402f;border-color:#f1b8ae;background:#fdf3f1}
 .button:disabled{opacity:.45;cursor:not-allowed;transform:none}
+.ni-section{margin-bottom:16px}.ni-section .pl-filters{margin:10px 0}.ni-section .table-panel{border:1px solid var(--line);border-radius:8px;min-height:0}
