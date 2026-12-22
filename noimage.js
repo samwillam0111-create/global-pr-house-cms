@@ -10,8 +10,14 @@
   const LIMIT = 50;
   const RO = 'Read-only for now: enabled after the owner approves this tab.';
   const st = { held: { site: '', q: '', page: 0 }, drafted: { site: '', q: '', page: 0, status: 'draft' } };
-  const ts = t => t ? new Date(t * 1000).toLocaleString('en-IN', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '—';
-  const day = iso => iso ? new Date(iso).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) : '—';
+  // Dates arrive either as Unix seconds (1797862740 or "1797862740") or as ISO text ("2026-12-22T08:20:00Z").
+  const toDate = v => {
+    if (v === null || v === undefined || v === '') return null;
+    const d = /^\d+(\.\d+)?$/.test(String(v).trim()) ? new Date(Number(v) * 1000) : new Date(String(v));
+    return isNaN(d.getTime()) ? null : d;
+  };
+  const ts = v => { const d = toDate(v); return d ? d.toLocaleString('en-IN', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '—'; };
+  const day = v => { const d = toDate(v); return d ? d.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) : '—'; };
   const STATUS = { draft: ['Draft on site', 'review'], restored: ['Restored to Published', 'active'], published: ['Published with image', 'active'] };
 
   function sites(sel, list, cur) {
@@ -37,7 +43,6 @@
       const r = await call('/v1/content/no-image/held?' + qs(s));
       sites('#ni-held-site', r.sites, s.site);
       $('#ni-held-count').textContent = n(r.total);
-      $('#nav-noimage-count').textContent = n(r.total);
       const dis = r.write_enabled ? '' : `disabled title="${esc(RO)}"`;
       $('#ni-held-body').innerHTML = r.items.map(it => `<tr>
         <td><div class="story-cell"><span><b>${esc(it.title)}</b><small>${esc(it.source_name || '')}${it.source_url ? ` · <a href="${esc(it.source_url)}" target="_blank" rel="noopener">source ↗</a>` : ''}</small></span></div></td>
@@ -80,7 +85,24 @@
     }
   }
 
-  function load() { loadHeld(); loadDrafted(); }
+  // Sidebar badge and page summary use the same two unfiltered numbers:
+  // stories held (not yet published) + posts that are Draft on a site right now.
+  async function loadCounts() {
+    try {
+      const [h, d] = await Promise.all([
+        call('/v1/content/no-image/held?limit=1&offset=0'),
+        call('/v1/content/no-image/drafted?status=draft&limit=1&offset=0'),
+      ]);
+      const held = Number(h.total || 0), drafted = Number(d.total || 0);
+      const badge = $('#nav-noimage-count');
+      badge.textContent = n(held + drafted);
+      badge.title = `Held: ${n(held)} · Draft on sites: ${n(drafted)}`;
+      const sum = $('#ni-summary');
+      if (sum) sum.textContent = `Held, not yet published: ${n(held)} · Draft on sites now: ${n(drafted)} · Total: ${n(held + drafted)}`;
+    } catch (e) { /* the sections show their own errors */ }
+  }
+
+  function load() { loadCounts(); loadHeld(); loadDrafted(); }
 
   function init() {
     let t1, t2;
@@ -95,7 +117,11 @@
     $('#ni-dr-next').onclick = () => { st.drafted.page++; loadDrafted(); };
     $('#ni-refresh').onclick = load;
     $('#nav-noimage').addEventListener('click', load);
+    // fill the sidebar badge once the user is signed in (the nav item is shown only to admin/editor roles)
+    const tryBadge = () => { const nav = $('#nav-noimage'); if (nav && !nav.classList.contains('hidden') && window.GPHAuth) loadCounts(); };
+    new MutationObserver(tryBadge).observe($('#nav-noimage'), { attributes: true, attributeFilter: ['class'] });
+    tryBadge();
   }
-  window.GPHNoImage = { load };
+  window.GPHNoImage = { load, loadCounts };
   window.addEventListener('DOMContentLoaded', init);
 })();
