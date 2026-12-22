@@ -5,7 +5,7 @@
   const API = 'https://api.globalprhouse.com';
   const TOKEN_STORE = 'gph.session';
   const USER_STORE = 'gph.user';
-  const ROLE_LABEL = { super_admin: 'Super admin', admin: 'Admin', editor: 'Editor', seo: 'SEO' };
+  const ROLE_LABEL = { super_admin: 'Super admin', admin: 'Admin', editor: 'Editor', writer: 'Writer', seo: 'SEO' };
   const q = s => document.querySelector(s);
   const escH = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
@@ -69,8 +69,9 @@
     q('#nav-seo').classList.toggle('hidden', !['super_admin', 'admin', 'seo'].includes(me.role));
     q('#nav-noimage').classList.toggle('hidden', !['super_admin', 'admin', 'editor'].includes(me.role));
     // SEO users see only the SEO page
-    if (me.role === 'seo') {
-      document.querySelectorAll('.nav-item[data-page]').forEach(b => b.classList.toggle('hidden', b.dataset.page !== 'seo'));
+    if (me.role === 'seo' || me.role === 'writer') {
+      const only = me.role === 'seo' ? 'seo' : 'write';
+      document.querySelectorAll('.nav-item[data-page]').forEach(b => b.classList.toggle('hidden', b.dataset.page !== only));
       document.querySelectorAll('.help-card, #add-site-top').forEach(el => el.classList.add('hidden'));
     }
     if (typeof startApp === 'function') startApp();
@@ -160,7 +161,7 @@
       <td>${escH(fmtTime(u.last_login))}</td>
       <td><div class="cell-actions">
         <button class="tiny-action" data-user-edit="${u.id}">Edit</button>
-        ${u.role === 'editor' ? `<button class="tiny-action" data-user-sites="${u.id}" data-user-name="${escH(u.name || u.username)}">Sites</button>` : ''}
+        ${['editor', 'writer'].includes(u.role) ? `<button class="tiny-action" data-user-sites="${u.id}" data-user-name="${escH(u.name || u.username)}">Sites</button>` : ''}
         ${u.id === me.id ? '' : `<button class="tiny-action" data-user-toggle="${u.id}">${u.active ? 'Disable' : 'Enable'}</button>
         <button class="tiny-action delete-action" data-user-delete="${u.id}">Delete</button>`}
       </div></td></tr>`).join('');
