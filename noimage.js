@@ -1,6 +1,7 @@
 // "No image" tab (admin + editor). Two sections, read-only for now:
 //  (a) Held, not yet published  -> GET /v1/content/no-image/held
-//  (b) Moved to Draft on sites  -> GET /v1/content/no-image/drafted
+//  (b) Short briefs skipped     -> GET /v1/content/no-image/briefs
+//  (c) Moved to Draft on sites  -> GET /v1/content/no-image/drafted
 // Buttons are shown but stay disabled until the API reports write_enabled.
 (function () {
   const $ = s => document.querySelector(s);
@@ -9,7 +10,7 @@
   const n = v => Number(v || 0).toLocaleString('en-IN');
   const LIMIT = 50;
   const RO = 'Read-only for now: enabled after the owner approves this tab.';
-  const st = { held: { site: '', q: '', page: 0 }, drafted: { site: '', q: '', page: 0, status: 'draft' } };
+  const st = { held: { site: '', q: '', page: 0 }, briefs: { site: '', q: '', page: 0 }, drafted: { site: '', q: '', page: 0, status: 'draft' } };
   // Dates arrive either as Unix seconds (1797862740 or "1797862740") or as ISO text ("2026-12-22T08:20:00Z").
   const toDate = v => {
     if (v === null || v === undefined || v === '') return null;
@@ -57,6 +58,24 @@
     }
   }
 
+  async function loadBriefs() {
+    const s = st.briefs;
+    try {
+      const r = await call('/v1/content/no-image/briefs?' + qs(s));
+      sites('#ni-br-site', r.sites, s.site);
+      $('#ni-br-count').textContent = n(r.total);
+      $('#ni-br-body').innerHTML = r.items.map(it => `<tr>
+        <td><div class="story-cell"><span><b>${esc(it.title)}</b><small>${esc(it.source_name || '')}${it.source_url ? ` · <a href="${esc(it.source_url)}" target="_blank" rel="noopener">source ↗</a>` : ''}</small></span></div></td>
+        <td>${esc(it.site)}</td>
+        <td>${esc(it.category || '—')}<small class="pl-sub">${esc(it.kind || '')}</small></td>
+        <td>${esc(ts(it.skipped_at))}<small class="pl-sub">${esc(it.skip_reason || r.reason)}</small></td></tr>`).join('')
+        || '<tr><td colspan="4" class="empty-inline">No brief has been skipped for a missing picture.</td></tr>';
+      pager('ni-br', r.total, s.page);
+    } catch (e) {
+      $('#ni-br-body').innerHTML = `<tr><td colspan="4" class="empty-inline">${esc(e.message)}</td></tr>`;
+    }
+  }
+
   async function loadDrafted() {
     const s = st.drafted;
     try {
@@ -89,20 +108,22 @@
   // stories held (not yet published) + posts that are Draft on a site right now.
   async function loadCounts() {
     try {
-      const [h, d] = await Promise.all([
+      const [h, b, d] = await Promise.all([
         call('/v1/content/no-image/held?limit=1&offset=0'),
+        call('/v1/content/no-image/briefs?limit=1&offset=0'),
         call('/v1/content/no-image/drafted?status=draft&limit=1&offset=0'),
       ]);
-      const held = Number(h.total || 0), drafted = Number(d.total || 0);
+      const held = Number(h.total || 0), briefs = Number(b.total || 0), drafted = Number(d.total || 0);
+      const total = held + briefs + drafted;
       const badge = $('#nav-noimage-count');
-      badge.textContent = n(held + drafted);
-      badge.title = `Held: ${n(held)} · Draft on sites: ${n(drafted)}`;
+      badge.textContent = n(total);
+      badge.title = `Held: ${n(held)} · Briefs skipped: ${n(briefs)} · Draft on sites: ${n(drafted)}`;
       const sum = $('#ni-summary');
-      if (sum) sum.textContent = `Held, not yet published: ${n(held)} · Draft on sites now: ${n(drafted)} · Total: ${n(held + drafted)}`;
+      if (sum) sum.textContent = `Held, not yet published: ${n(held)} · Short briefs skipped: ${n(briefs)} · Draft on sites now: ${n(drafted)} · Total: ${n(total)}`;
     } catch (e) { /* the sections show their own errors */ }
   }
 
-  function load() { loadCounts(); loadHeld(); loadDrafted(); }
+  function load() { loadCounts(); loadHeld(); loadBriefs(); loadDrafted(); }
 
   function init() {
     let t1, t2;
@@ -110,6 +131,11 @@
     $('#ni-held-q').oninput = e => { clearTimeout(t1); t1 = setTimeout(() => { st.held.q = e.target.value.trim(); st.held.page = 0; loadHeld(); }, 300); };
     $('#ni-held-prev').onclick = () => { st.held.page--; loadHeld(); };
     $('#ni-held-next').onclick = () => { st.held.page++; loadHeld(); };
+    let t3;
+    $('#ni-br-site').onchange = e => { st.briefs.site = e.target.value; st.briefs.page = 0; loadBriefs(); };
+    $('#ni-br-q').oninput = e => { clearTimeout(t3); t3 = setTimeout(() => { st.briefs.q = e.target.value.trim(); st.briefs.page = 0; loadBriefs(); }, 300); };
+    $('#ni-br-prev').onclick = () => { st.briefs.page--; loadBriefs(); };
+    $('#ni-br-next').onclick = () => { st.briefs.page++; loadBriefs(); };
     $('#ni-dr-site').onchange = e => { st.drafted.site = e.target.value; st.drafted.page = 0; loadDrafted(); };
     $('#ni-dr-status').onchange = e => { st.drafted.status = e.target.value; st.drafted.page = 0; loadDrafted(); };
     $('#ni-dr-q').oninput = e => { clearTimeout(t2); t2 = setTimeout(() => { st.drafted.q = e.target.value.trim(); st.drafted.page = 0; loadDrafted(); }, 300); };
