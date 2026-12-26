@@ -183,3 +183,10 @@ kbd{display:inline-block;border:1px solid #d7dbe1;border-bottom-width:2px;border
 @media (max-width:1100px){.wr-grid{grid-template-columns:1fr}.wr-side{position:static}}
 .wr-box input[type=file]{display:none!important}
 .wr-box label.wr-upload{display:inline-block;margin:0;padding:8px 12px;border:1px solid var(--line);border-radius:7px;background:#fff;color:#3454dc;font:600 12px 'DM Sans';cursor:pointer}
+
+/* Settings page */
+.set-card{max-width:640px}.set-current{font-size:14px;color:#3d4855;margin:4px 0 16px}
+#set-ai-form label{display:block;font-size:13px;font-weight:600;color:#56616e;margin-bottom:5px}
+#set-ai-form input{width:100%;box-sizing:border-box;border:1px solid #e3e7ed;border-radius:6px;padding:10px;font:14px 'DM Sans';color:#3d4855;outline:none}
+#set-ai-form input:focus{border-color:#8294f3;box-shadow:0 0 0 3px #eef1ff}
+.set-actions{display:flex;flex-wrap:wrap;gap:10px;margin-top:12px}.set-msg{font-size:13px;min-height:18px;color:#c0503d}.set-msg.ok{color:var(--green)}
