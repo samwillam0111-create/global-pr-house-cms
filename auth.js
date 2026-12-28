@@ -69,6 +69,7 @@
     q('#nav-settings').classList.toggle('hidden', me.role !== 'super_admin');
     q('#nav-seo').classList.toggle('hidden', !['super_admin', 'admin', 'seo'].includes(me.role));
     q('#nav-noimage').classList.toggle('hidden', !['super_admin', 'admin', 'editor'].includes(me.role));
+    q('#nav-series').classList.toggle('hidden', !['super_admin', 'admin', 'editor'].includes(me.role));
     // SEO users see only the SEO page
     if (me.role === 'seo' || me.role === 'writer') {
       const only = me.role === 'seo' ? 'seo' : 'write';

@@ -105,7 +105,7 @@
     if (!it) { $('#rv-reader').innerHTML = '<div class="empty-state show"><div class="empty-icon">✓</div><h3>All caught up</h3><p>New stories are picked and rewritten every 30 minutes.</p></div>'; return; }
     const sim = it.rw_similarity != null ? Math.round(it.rw_similarity * 100) : null;
     $('#rv-reader').innerHTML = `
-      <div class="rv-meta"><span class="badge destination">${esc(it.site_name)} · ${esc(it.target_site)}</span><span class="badge source">${esc(it.target_category || 'section chosen by the site')}</span>${it.license === 'open' ? '<span class="badge active">Full article (open licence)</span>' : '<span class="badge review">Short brief + source link</span>'}</div>
+      <div class="rv-meta"><span class="badge destination">${esc(it.site_name)} · ${esc(it.target_site)}</span><span class="badge source">${esc(it.target_category || 'section chosen by the site')}</span>${it.origin === 'series' ? `<span class="badge active">Series: ${esc(it.category || '')}</span>` : it.license === 'open' ? '<span class="badge active">Full article (open licence)</span>' : '<span class="badge review">Short brief + source link</span>'}</div>
       ${it.rw_image_url ? `<figure class="rv-figure"><img src="${esc(it.rw_image_url)}" alt="" loading="lazy" referrerpolicy="no-referrer"><figcaption>${esc(it.rw_image_credit || '')}</figcaption></figure>` : `<div class="rv-noimg">${NO_IMG_MSG} If none matches the story's topic or country, it is held instead of approved.</div>`}
       <h2 class="rv-title">${esc(it.rw_title)}</h2>
       <div class="rv-body">${cleanHTML(it.rw_body)}</div>
@@ -116,7 +116,7 @@
         <button class="button secondary" data-rv-act="next">Next <kbd>N</kbd></button>
       </div>
       <div class="rv-original"><div class="eyebrow">ORIGINAL REPORT (what the AI read)</div>
-        <b>${esc(it.title)}</b><p>${esc((it.summary || '').slice(0, 600))}</p>
+        <b>${esc(it.title)}</b><p>${esc((it.summary || '').slice(0, it.origin === 'series' ? 2000 : 600))}</p>
         <small>${esc(it.source_name)} · ${it.published ? new Date(it.published).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : ''} · ${esc(it.country || '')} / ${esc(it.category || '')}${sim !== null ? ` · wording overlap ${sim}% (max 25%)` : ''}</small></div>`;
     paintPlay();
   }

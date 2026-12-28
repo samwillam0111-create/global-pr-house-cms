@@ -6,7 +6,7 @@
   const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const STATUS = [['imported', '① Imported'], ['selected', '② Selected'], ['rewritten', '③ Rewritten'], ['approved', '④ Approved'], ['published', '⑤ Published'], ['rejected', 'Rejected']];
   const LIC = { own: ['Own', 'active'], open: ['Open licence', 'active'], signal: ['Signal only', 'review'] };
-  const ORIGIN = { network: 'Our sites', rss: 'RSS', scraper: 'Scraper' };
+  const ORIGIN = { network: 'Our sites', rss: 'RSS', scraper: 'Scraper', series: 'Series' };
   let meta = null, status = 'imported', page = 0, items = [], total = 0, picked = new Set(), current = null;
   const LIMIT = 50;
   // Rule: a story with no image is never approved or published.
