@@ -43,7 +43,7 @@
         <td>${esc(s.site_name)}<small class="pl-sub">${esc(s.site)}</small></td>
         <td>${s.total}<small class="pl-sub">${wait} to prepare · ${c.review || 0} in Review · ${c.published || 0} published</small></td>
         <td>${s.status === 'active' ? '<span class="badge active">Active</span>' : s.status === 'deleted' ? '<span class="badge failed">Deleted</span>' : '<span class="badge disabled">Paused</span>'}
-          <small class="pl-sub">${s.per_day ? s.per_day + ' a day prepared' : 'Prepared by hand'}</small></td>
+          <small class="pl-sub">${s.per_day ? s.per_day + ' a day prepared' + (s.find_in ? ', names found automatically' : '') : 'Prepared by hand'}</small></td>
         <td class="sr-acts">${s.status === 'deleted' ? `<button class="tiny-action" data-sr="restore" data-id="${s.id}">Restore</button>` : `
           <button class="tiny-action" data-sr="view" data-id="${s.id}">View</button>
           ${meta.can_manage ? `<button class="tiny-action" data-sr="edit" data-id="${s.id}">Edit</button><button class="tiny-action sr-del" data-sr="delete" data-id="${s.id}">Delete</button>` : ''}`}</td></tr>`;
@@ -63,7 +63,7 @@
     $('#sr-one').innerHTML = `
       <button class="text-link sr-back" data-sr="back">← All series</button>
       <div class="sr-head"><div><h2>${esc(s.name)}</h2>
-        <p>${esc(s.site_name)} · <a href="${esc(s.url)}" target="_blank" rel="noopener">${esc(s.url)} ↗</a></p>${s.description ? `<p>${esc(s.description)}</p>` : ''}</div>
+        <p>${esc(s.site_name)} · <a href="${esc(s.url)}" target="_blank" rel="noopener">${esc(s.url)} ↗</a></p>${s.description ? `<p>${esc(s.description)}</p>` : ''}${s.find_in ? `<p><b>Names are found automatically.</b> ${esc(s.find_note || 'The first search runs within the hour.')}</p>` : ''}</div>
         <div class="sr-head-acts">${s.can_manage ? '<button class="button secondary" data-sr="edit">Edit series</button>' : ''}
           <button class="button secondary" data-sr="bulk">Add many names</button><button class="button primary" data-sr="new">＋ Add entry</button></div></div>
       <div class="sr-stats">${stat('To prepare', (c.needs_facts || 0) + (c.needs_photo || 0) + (c.ready || 0))}${stat('In Review', c.review)}${stat('Approved, waiting for the site', c.approved)}${stat('Published', c.published)}</div>
@@ -83,7 +83,8 @@
   const actions = b => `<div class="login-error" id="sr-err"></div><div class="modal-actions pl-actions">${b}</div>`;
 
   function seriesForm(s) {
-    const n = s || { name: '', site: '', path: '', type: 'people', label_name: 'Designation', description: '', category: '', guide: '', per_day: 0, status: 'active' };
+    const n = s || { name: '', site: '', path: '', type: 'people', label_name: 'Designation', description: '', category: '', guide: '', per_day: 0, status: 'active', find_in: '', max_age: 0, find_skip: '' };
+    const auto = !!n.find_in;
     dialog(s ? 'Edit series' : 'Add a series', `<input type="hidden" id="sr-id" value="${s ? s.id : ''}">
       <label>Series name<input id="sr-name" maxlength="120" value="${esc(n.name)}" placeholder="e.g. 30 Founders to Watch"></label>
       <label>Website<select id="sr-f-site"><option value="">Choose a website…</option>${opts(meta.sites.map(x => [x.site, `${x.name} — ${x.site}`]), n.site)}</select></label>
@@ -93,11 +94,26 @@
         <label>Section on the website<input id="sr-cat" maxlength="60" value="${esc(n.category)}" placeholder="Empty: the site chooses"></label></div>
       <label>Short description (shown on the series page)<textarea id="sr-desc" rows="2" maxlength="500">${esc(n.description)}</textarea></label>
       <label>Writing notes for the AI<textarea id="sr-guide" rows="2" maxlength="1000" placeholder="e.g. Start with what the company does.">${esc(n.guide)}</textarea></label>
+      <label>Where do the names come from?<select id="sr-auto">${opts([['', 'I add the names myself'], ['1', 'Find names automatically (Wikipedia)']], auto ? '1' : '')}</select></label>
+      <div id="sr-find" class="sr-find ${auto ? '' : 'hidden'}">
+        <label>Search for a topic</label>
+        <div class="sr-photo-tools"><input id="sr-tq" maxlength="100" placeholder="e.g. Museums in Chicago" aria-label="Search for a topic"><button type="button" class="tiny-action" data-sr="topics">Search</button></div>
+        <div id="sr-topics" class="sr-topics"></div>
+        <label>Topics to use, one per line (the first is used first)<textarea id="sr-in" rows="4" maxlength="2000">${esc(n.find_in)}</textarea></label>
+        <div class="sr-two"><label id="sr-age-box">Only people under this age<input id="sr-age" type="number" min="20" max="100" value="${n.max_age || ''}" placeholder="Empty: any age"></label>
+          <label>Never add these names, one per line<textarea id="sr-skip" rows="2" maxlength="4000">${esc(n.find_skip)}</textarea></label></div>
+        <button type="button" class="tiny-action" data-sr="test-topics">Test: show what it finds</button><div id="sr-test" class="pl-sub" role="status"></div>
+      </div>
       <div class="pl-grid"><label>Entries to prepare a day<select id="sr-day">${opts([[0, 'None, I do it by hand']].concat([1, 2, 3, 5, 10].concat([1, 2, 3, 5, 10, 0].includes(n.per_day) ? [] : [n.per_day]).sort((a, b) => a - b).map(x => [x, String(x)])), n.per_day)}</select></label>
         <label>Status<select id="sr-status">${opts([['active', 'Active'], ['paused', 'Paused']], n.status === 'paused' ? 'paused' : 'active')}</select></label></div>
-      <div class="modal-note">Daily preparing finds facts and a free photo and writes the article. It then waits in Review. Nothing is published until an editor approves it.</div>
+      <div class="modal-note">Daily preparing finds the facts and a free photo and writes the article. With automatic names, it also chooses the person or place. It then waits in Review. Nothing is published until an editor approves it.</div>
       ${actions('<button type="button" class="button secondary" data-sr="close">Cancel</button><button type="button" class="button primary" data-sr="save-series">Save series</button>')}`);
     paintUrl();
+    const findBox = () => { $('#sr-find').classList.toggle('hidden', !$('#sr-auto').value); $('#sr-age-box').classList.toggle('hidden', $('#sr-type').value !== 'people'); };
+    findBox();
+    $('#sr-auto').addEventListener('change', () => { findBox(); if ($('#sr-auto').value && $('#sr-day').value === '0') $('#sr-day').value = '1'; });
+    $('#sr-type').addEventListener('change', findBox);
+    $('#sr-tq').addEventListener('keydown', ev => { if (ev.key === 'Enter') { ev.preventDefault(); $('[data-sr="topics"]').click(); } });
     let touched = !!s;
     $('#sr-path').addEventListener('input', () => { touched = true; paintUrl(); });
     $('#sr-name').addEventListener('input', () => { if (!touched) { $('#sr-path').value = slug($('#sr-name').value); paintUrl(); } });
@@ -108,10 +124,27 @@
     const p = $('#sr-path').value.trim();
     $('#sr-url').textContent = !p ? '' : /^https?:/i.test(p) ? p : `https://${$('#sr-f-site').value || 'website'}/${p.replace(/^\/|\/$/g, '')}/`;
   }
+  const readFind = () => { const on = !!$('#sr-auto').value; return { find_in: on ? $('#sr-in').value : '', max_age: on && $('#sr-type').value === 'people' ? +$('#sr-age').value || 0 : 0, find_skip: $('#sr-skip').value }; };
+  async function searchTopics() {
+    const q = $('#sr-tq').value.trim(); if (q.length < 2) return err('Type a topic to search for.');
+    const r = await call('/v1/series/topics?q=' + encodeURIComponent(q));
+    $('#sr-topics').innerHTML = r.topics.map(t => `<button type="button" class="tiny-action" data-sr="add-topic" data-name="${esc(t.name)}">＋ ${esc(t.name)} (${t.pages})</button>`).join('') || '<small class="pl-sub">Nothing found. Try other words.</small>';
+  }
+  function addTopic(b) {
+    const have = $('#sr-in').value.split('\n').map(x => x.trim()).filter(Boolean);
+    if (!have.includes(b.dataset.name)) $('#sr-in').value = have.concat(b.dataset.name).join('\n');
+    b.remove();
+  }
+  async function testTopics() {
+    $('#sr-test').textContent = '';
+    const r = await call('/v1/series/topics/test', { method: 'POST', body: { type: $('#sr-type').value, ...readFind() } });
+    $('#sr-test').textContent = r.possible ? `${r.possible} possible names from ${r.looked_at} pages, for example: ${r.names.join(', ')}. Each one is checked again (facts, licence, still open, fits the series) before it is used.` : `No usable names in ${r.looked_at} pages. Try another topic.`;
+  }
   async function saveSeries() {
     const id = $('#sr-id').value;
     const body = { name: $('#sr-name').value, site: $('#sr-f-site').value, path: $('#sr-path').value, type: $('#sr-type').value, label_name: $('#sr-label').value, category: $('#sr-cat').value,
-      description: $('#sr-desc').value, guide: $('#sr-guide').value, per_day: +$('#sr-day').value, status: $('#sr-status').value };
+      description: $('#sr-desc').value, guide: $('#sr-guide').value, per_day: +$('#sr-day').value, status: $('#sr-status').value, ...readFind() };
+    if ($('#sr-auto').value && !body.find_in.trim()) return err('Add at least one topic, or choose “I add the names myself”.');
     if (!body.name.trim()) return err('Give the series a name.');
     if (!body.site) return err('Choose a website.');
     if (!body.path.trim()) return err('Add the page address.');
@@ -227,7 +260,7 @@
     delete: id => askDelete(list.find(s => s.id === id)),
     'delete-yes': async id => { const r = await call('/v1/series/' + id, { method: 'DELETE' }); close(); toast(`Series deleted.${r.still_on_website ? ` ${r.still_on_website} published posts stay on the website.` : ''}`); await load(); },
     restore: async id => { await call(`/v1/series/${id}/restore`, { method: 'POST' }); deleted = false; $('#sr-deleted').checked = false; toast('Series restored. It is paused until you switch it on.'); await load(); },
-    'save-series': saveSeries, bulk: () => bulkForm(), new: () => openEntry(0), open: id => openEntry(id),
+    'save-series': saveSeries, topics: searchTopics, 'add-topic': (_, b) => addTopic(b), 'test-topics': testTopics, bulk: () => bulkForm(), new: () => openEntry(0), open: id => openEntry(id),
     'save-bulk': async () => {
       const lines = $('#sr-lines').value.split('\n').filter(l => l.trim());
       if (!lines.length) return err('Type at least one name.');
@@ -263,10 +296,10 @@
   async function onClick(e) {
     const t = e.target.closest('[data-sr-tab]'); if (t) { tab = t.dataset.srTab; paintOne(); return; }
     const b = e.target.closest('[data-sr]'); if (!b || busy) return;
-    const kind = b.dataset.sr, slow = ['fill', 'rewrite', 'save-entry', 'save-series', 'save-bulk', 'photos', 'delete-yes', 'to-review'].includes(kind), label = b.textContent;
+    const kind = b.dataset.sr, slow = ['fill', 'rewrite', 'save-entry', 'save-series', 'save-bulk', 'photos', 'topics', 'test-topics', 'delete-yes', 'to-review'].includes(kind), label = b.textContent;
     if (kind === 'edit' && !cur) { /* list row */ }
     busy = true; err('');
-    if (slow) { b.disabled = true; b.textContent = { rewrite: 'Writing…', fill: 'Searching…', photos: 'Searching…' }[kind] || 'Saving…'; }
+    if (slow) { b.disabled = true; b.textContent = { rewrite: 'Writing…', fill: 'Searching…', photos: 'Searching…', topics: 'Searching…', 'test-topics': 'Testing…' }[kind] || 'Saving…'; }
     try { await RUN[kind](b.dataset.id ? +b.dataset.id : 0, b); }
     catch (x) { if ($('#sr-backdrop').classList.contains('open')) err(x.message); else toast(x.message); }
     finally { busy = false; if (slow && b.isConnected) { b.disabled = false; b.textContent = label; } }
