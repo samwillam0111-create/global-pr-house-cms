@@ -83,7 +83,7 @@
   const actions = b => `<div class="login-error" id="sr-err"></div><div class="modal-actions pl-actions">${b}</div>`;
 
   function seriesForm(s) {
-    const n = s || { name: '', site: '', path: '', type: 'people', label_name: 'Designation', description: '', category: '', guide: '', per_day: 0, status: 'active', find_in: '', max_age: 0, find_skip: '' };
+    const n = s || { name: '', site: '', path: '', type: 'people', label_name: 'Designation', description: '', category: '', guide: '', per_day: 0, status: 'active', find_in: '', max_age: 0, find_words: '', find_skip: '' };
     const auto = !!n.find_in;
     dialog(s ? 'Edit series' : 'Add a series', `<input type="hidden" id="sr-id" value="${s ? s.id : ''}">
       <label>Series name<input id="sr-name" maxlength="120" value="${esc(n.name)}" placeholder="e.g. 30 Founders to Watch"></label>
@@ -100,6 +100,7 @@
         <div class="sr-photo-tools"><input id="sr-tq" maxlength="100" placeholder="e.g. Museums in Chicago" aria-label="Search for a topic"><button type="button" class="tiny-action" data-sr="topics">Search</button></div>
         <div id="sr-topics" class="sr-topics"></div>
         <label>Topics to use, one per line (the first is used first)<textarea id="sr-in" rows="4" maxlength="2000">${esc(n.find_in)}</textarea></label>
+        <label>Only use names described with one of these words<input id="sr-words" maxlength="300" value="${esc(n.find_words)}" placeholder="e.g. founder, entrepreneur, executive"></label><small class="pl-sub">Wikipedia describes every person and place in one line. Separate words with commas. Empty: no limit.</small>
         <div class="sr-two"><label id="sr-age-box">Only people under this age<input id="sr-age" type="number" min="20" max="100" value="${n.max_age || ''}" placeholder="Empty: any age"></label>
           <label>Never add these names, one per line<textarea id="sr-skip" rows="2" maxlength="4000">${esc(n.find_skip)}</textarea></label></div>
         <button type="button" class="tiny-action" data-sr="test-topics">Test: show what it finds</button><div id="sr-test" class="pl-sub" role="status"></div>
@@ -124,7 +125,7 @@
     const p = $('#sr-path').value.trim();
     $('#sr-url').textContent = !p ? '' : /^https?:/i.test(p) ? p : `https://${$('#sr-f-site').value || 'website'}/${p.replace(/^\/|\/$/g, '')}/`;
   }
-  const readFind = () => { const on = !!$('#sr-auto').value; return { find_in: on ? $('#sr-in').value : '', max_age: on && $('#sr-type').value === 'people' ? +$('#sr-age').value || 0 : 0, find_skip: $('#sr-skip').value }; };
+  const readFind = () => { const on = !!$('#sr-auto').value; return { find_in: on ? $('#sr-in').value : '', max_age: on && $('#sr-type').value === 'people' ? +$('#sr-age').value || 0 : 0, find_words: $('#sr-words').value, find_skip: $('#sr-skip').value }; };
   async function searchTopics() {
     const q = $('#sr-tq').value.trim(); if (q.length < 2) return err('Type a topic to search for.');
     const r = await call('/v1/series/topics?q=' + encodeURIComponent(q));
