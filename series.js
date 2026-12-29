@@ -65,7 +65,7 @@
       <div class="sr-head"><div><h2>${esc(s.name)}</h2>
         <p>${esc(s.site_name)} · <a href="${esc(s.url)}" target="_blank" rel="noopener">${esc(s.url)} ↗</a></p>${s.description ? `<p>${esc(s.description)}</p>` : ''}${s.find_in ? `<p><b>Names are found automatically.</b> ${esc(s.find_note || 'The first search runs within the hour.')}</p>` : ''}</div>
         <div class="sr-head-acts">${s.can_manage ? '<button class="button secondary" data-sr="edit">Edit series</button>' : ''}
-          <button class="button secondary" data-sr="bulk">Add many names</button><button class="button primary" data-sr="new">＋ Add entry</button></div></div>
+          ${c.review ? '<button class="button secondary" data-sr="review-all">Go to Review →</button>' : ''}<button class="button secondary" data-sr="bulk">Add many names</button><button class="button primary" data-sr="new">＋ Add entry</button></div></div>
       <div class="sr-stats">${stat('To prepare', (c.needs_facts || 0) + (c.needs_photo || 0) + (c.ready || 0))}${stat('In Review', c.review)}${stat('Approved, waiting for the site', c.approved)}${stat('Published', c.published)}</div>
       <div class="tabs sr-tabs">${[['', 'All']].concat(Object.keys(STAGE).filter(k => c[k]).map(k => [k, STAGE[k][0]])).map(([k, l]) => `<button class="tab ${k === tab ? 'active' : ''}" data-sr-tab="${k}">${l} <span>${k ? c[k] : s.total}</span></button>`).join('')}</div>
       <div class="panel table-panel"><table><thead><tr><th>ENTRY</th><th>STAGE</th><th>LAST CHANGE</th><th></th></tr></thead><tbody>${rows.map(e => `<tr>
@@ -292,7 +292,8 @@
       if (!b.dataset.sure) { b.dataset.sure = '1'; b.textContent = 'Press again to delete'; setTimeout(() => { b.dataset.sure = ''; b.textContent = 'Delete'; }, 5000); return; }
       await call('/v1/series/entries/' + entry.id, { method: 'DELETE' }); close(); toast('Entry deleted.'); await refresh();
     },
-    'to-review': async () => { await save(); close(); document.querySelector('[data-page="review"]').click(); if (window.GPHReview) window.GPHReview.load(true); },
+    'to-review': async () => { await save(); close(); document.querySelector('[data-page="review"]').click(); if (window.GPHReview) window.GPHReview.showSeries(); },
+    'review-all': () => { document.querySelector('[data-page="review"]').click(); window.GPHReview.showSeries(); },
   };
   async function onClick(e) {
     const t = e.target.closest('[data-sr-tab]'); if (t) { tab = t.dataset.srTab; paintOne(); return; }

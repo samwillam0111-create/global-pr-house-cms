@@ -6,7 +6,7 @@
   const call = (p, o) => window.GPHAuth.call(p, o);
   const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const n = v => Number(v || 0).toLocaleString('en-IN');
-  let items = [], total = 0, cur = 0, picked = new Set(), site = '', speaking = false, busy = false, loaded = false;
+  let items = [], total = 0, cur = 0, picked = new Set(), site = '', kind = '', speaking = false, busy = false, loaded = false;
   const USD_INR = 88;
   // Rule: a story with no image is never approved or published.
   const hasImage = it => !!(it && (it.rw_image_url || it.image_url || (Array.isArray(it.images) && it.images.length)));
@@ -63,7 +63,7 @@
   // ── data ──────────────────────────────────────────────────────────────────
   async function load(reset = true) {
     try {
-      const d = await call(`/v1/content/review?limit=100&offset=${reset ? 0 : items.length}` + (site ? `&site=${encodeURIComponent(site)}` : ''));
+      const d = await call(`/v1/content/review?limit=100&offset=${reset ? 0 : items.length}` + (site ? `&site=${encodeURIComponent(site)}` : '') + (kind ? `&kind=${kind}` : ''));
       total = d.total;
       items = reset ? d.items : items.concat(d.items.filter(x => !items.some(y => y.id === x.id)));
       if (reset) { cur = 0; picked.clear(); }
@@ -87,13 +87,14 @@
     const opts = ['<option value="">All my sites</option>'].concat(s.filter(x => x.waiting || x.site === site)
       .sort((a, b) => b.waiting - a.waiting).map(x => `<option value="${esc(x.site)}" ${x.site === site ? 'selected' : ''}>${esc(x.site)} — ${n(x.waiting)} waiting</option>`));
     $('#rv-site').innerHTML = opts.join('');
+    if (d.series_waiting != null) $('#rv-kind option[value="series"]').textContent = `Series articles — ${n(d.series_waiting)} waiting`;
   }
 
   function paintList() {
     $('#rv-list').innerHTML = items.map((it, i) => `<div class="rv-row ${i === cur ? 'active' : ''}" data-rv-i="${i}">
       <input type="checkbox" data-rv-pick="${it.id}" ${picked.has(it.id) ? 'checked' : ''} aria-label="Select">
       <span><b>${esc(it.rw_title)}</b><small>${hasImage(it) ? '' : '<span class="badge review">No image yet</span> '}${esc(it.target_site)} · ${esc(it.target_category || 'auto section')}</small></span></div>`).join('')
-      || '<div class="empty-inline">Nothing is waiting. New stories arrive every 30 minutes.</div>';
+      || '<div class="empty-inline">Nothing is waiting. ' + (kind === 'series' ? 'The next series article is prepared tomorrow.' : 'New stories arrive every 30 minutes.') + '</div>';
     $('#rv-count').textContent = `${n(items.length)} of ${n(total)} shown`;
     $('#rv-bulk').disabled = !picked.size;
     $('#rv-bulk').textContent = `✓ Approve selected (${picked.size})`;
@@ -161,6 +162,10 @@
   }
 
   function init() {
+    try { kind = localStorage.getItem('gph.review.kind') || ''; } catch (e) { /* private window */ }
+    if (!['series', 'news'].includes(kind)) kind = '';
+    $('#rv-kind').value = kind;
+    $('#rv-kind').onchange = e => { setKind(e.target.value); stop(); load(true); };
     $('#rv-site').onchange = e => { site = e.target.value; stop(); load(true); };
     $('#rv-refresh').onclick = () => { stop(); load(true); };
     $('#rv-rate').onchange = () => { try { localStorage.setItem('gph.rv.rate', $('#rv-rate').value); } catch (e) { /* ignore */ } if (speaking) speak(); };
@@ -191,6 +196,7 @@
     document.querySelectorAll('.nav-item:not([data-page="review"])').forEach(b => b.addEventListener('click', stop));
     if (synth) synth.onvoiceschanged = () => {};
   }
-  window.GPHReview = { load, refreshHead };
+  function setKind(k) { kind = k; $('#rv-kind').value = k; try { localStorage.setItem('gph.review.kind', k); } catch (e) { /* private window */ } }
+  window.GPHReview = { load, refreshHead, showSeries: () => { setKind('series'); load(true); } };
   window.addEventListener('DOMContentLoaded', init);
 })();
